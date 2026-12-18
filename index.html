@@ -266,6 +266,7 @@
   <button class="tab" data-tab="discharge">จำหน่าย (Discharge)</button>
   <button class="tab" data-tab="dashboard">สถิติ (Dashboard)</button>
   <button class="tab" data-tab="sql">SQL Query</button>
+  <button class="tab" data-tab="monitor">Monitor (จำลองอุปกรณ์)</button>
 </div>
 
 <div class="wrap">
@@ -409,6 +410,42 @@
   </div>
 
   <!-- DASHBOARD PANEL -->
+  <!-- MONITOR PANEL -->
+  <div class="panel hidden" id="panel-monitor">
+    <div class="header">
+      <h1>มอนิเตอร์ข้างเตียง (จำลองอุปกรณ์)</h1>
+      <p>จำลองเครื่องมอนิเตอร์ส่งข้อความ HL7 ORU^R01 เข้าตัวแปลงข้อมูล (Gateway) แล้วแสดงสัญญาณชีพบนผังเตียง ไม่ได้เชื่อมต่ออุปกรณ์หรือระบบจริง</p>
+    </div>
+    <div class="flowline" id="mon-pipeline" style="margin:0 0 14px;">อุปกรณ์จำลอง (Monitor) → ข้อความ HL7 ORU^R01 → ตัวแปลงข้อมูล (Gateway/Parser) → ผังเตียง ICCA</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+      <button class="btn primary" id="mon-toggle" style="font-size:12.5px;padding:8px 14px;">⏸ หยุดสตรีม</button>
+      <label style="margin:0;font-size:13px;color:var(--ink-soft);">เตียง
+        <select id="mon-bed" style="margin-left:6px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;"></select>
+      </label>
+      <button class="btn" id="mon-desat" style="font-size:12.5px;padding:8px 14px;">จำลอง SpO2 ตกจริง</button>
+      <button class="btn" id="mon-artifact" style="font-size:12.5px;padding:8px 14px;">จำลองสัญญาณรบกวน (หัววัดหลุด)</button>
+      <button class="btn primary" id="mon-open-central" style="font-size:12.5px;padding:8px 14px;margin-left:auto;">🖥 เปิดจอ Central Monitor (เต็มจอ)</button>
+    </div>
+    <div id="mon-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:16px;"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+      <div class="card">
+        <h3 style="margin:0 0 4px;font-size:14px;">ข้อความ HL7 ล่าสุด (แก้ไขแล้วส่งเองได้)</h3>
+        <p class="sub" style="margin-bottom:8px;">ข้อความนี้เป็นข้อความที่อุปกรณ์จำลองส่งออกไป ตัวแปลงข้อมูลอ่านจากข้อความนี้เท่านั้น ลองแก้ค่า OBX แล้วกดส่งได้</p>
+        <textarea id="mon-hl7" spellcheck="false" style="width:100%;min-height:170px;box-sizing:border-box;font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:10px;border:1px solid var(--line);border-radius:8px;"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:8px;">
+          <button class="btn" id="mon-send" style="font-size:12.5px;padding:7px 12px;">ส่งข้อความนี้เข้าตัวแปลง</button>
+          <span id="mon-send-status" style="font-size:12.5px;color:var(--ink-soft);"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 4px;font-size:14px;">บันทึกการแจ้งเตือน</h3>
+        <p class="sub" style="margin-bottom:8px;">เกณฑ์ตายตัวสำหรับสาธิต: SpO2 &lt; 90%, HR &lt; 50 หรือ &gt; 120, RR &lt; 8 หรือ &gt; 30 (ไม่ใช่เกณฑ์ทางคลินิก)</p>
+        <div id="mon-log" style="font-size:12.5px;max-height:220px;overflow:auto;"></div>
+      </div>
+    </div>
+    <p class="hl7note" style="margin-top:12px;">ข้อความ HL7 ที่ใช้เป็นแบบย่อเพื่อการสาธิต (รหัส LOINC: HR 8867-4, SpO2 59408-5, RR 9279-1) ข้อความจริงจากเครื่องของแต่ละผู้ผลิตอาจต่างออกไป ค่าทั้งหมดเป็นข้อมูลจำลอง</p>
+  </div>
+
   <!-- SQL PANEL -->
   <div class="panel hidden" id="panel-sql">
     <div class="header">
@@ -536,6 +573,49 @@ stays(hn, diagnosis, age, gender, admit_date, discharge_date)           -- VIEW 
 </div>
 
 <div class="toast" id="toast"><span class="check">✓</span><span id="toastText"></span></div>
+
+<!-- CENTRAL MONITOR (เต็มจอ) -->
+<div id="central" style="display:none;position:fixed;inset:0;z-index:9999;background:#05090c;color:#d7e3ea;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;flex-direction:column;">
+  <style>
+    #central .cm-top{display:flex;align-items:center;gap:16px;padding:8px 18px;background:#0b1419;border-bottom:1px solid #1c2a33;font-size:15px;}
+    #central .cm-top b{letter-spacing:.06em;}
+    #central .cm-badge{font-size:11px;border:1px solid #33454e;color:#8fa3ad;border-radius:20px;padding:2px 10px;}
+    #central .cm-banner{flex:1;text-align:center;font-weight:700;min-height:20px;}
+    #central .cm-grid{flex:1;min-height:0;display:grid;gap:8px;padding:8px;grid-auto-rows:minmax(0,1fr);}
+    #central .cm-card{display:grid;grid-template-columns:minmax(0,1fr) 150px;background:#070d11;border:2px solid #1c2a33;border-radius:6px;min-height:0;overflow:hidden;}
+    #central .cm-card.alarm{border-color:#ff3b30;animation:cmflash 1s steps(2,jump-none) infinite;}
+    @keyframes cmflash{0%{background:#2a0b0a}100%{background:#070d11}}
+    #central .cm-left{display:flex;flex-direction:column;min-width:0;min-height:0;padding:6px 10px;}
+    #central .cm-head{display:flex;gap:10px;align-items:baseline;font-size:14px;}
+    #central .cm-head b{font-size:17px;}
+    #central .cm-head span{color:#8fa3ad;font-size:12px;}
+    #central .cm-wave{flex:1;min-height:0;position:relative;}
+    #central canvas{position:absolute;inset:0;width:100%;height:100%;}
+    #central .cm-lead{position:absolute;left:4px;top:2px;font-size:11px;z-index:1;}
+    #central .cm-num{display:flex;flex-direction:column;justify-content:space-around;padding:6px 10px;border-left:1px solid #14202a;}
+    #central .cm-num .l{font-size:11px;font-weight:700;letter-spacing:.05em;}
+    #central .cm-num .n{font-size:clamp(30px,5.2vh,54px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
+    #central .cm-num .u{font-size:11px;color:#8fa3ad;font-weight:400;margin-left:3px;}
+    #central .cm-alm{font-size:12px;color:#ff6a5f;min-height:15px;font-weight:700;}
+    #central .cm-foot{display:flex;gap:10px;align-items:center;padding:8px 18px;background:#0b1419;border-top:1px solid #1c2a33;font-size:13px;flex-wrap:wrap;}
+    #central button,#central select{font:inherit;font-size:12.5px;color:#d7e3ea;background:#111c23;border:1px solid #2a3b46;border-radius:6px;padding:5px 12px;cursor:pointer;}
+  </style>
+  <div class="cm-top">
+    <b>CENTRAL STATION · 38ICU</b><span class="cm-badge">SIMULATION · ข้อมูลจำลอง</span>
+    <div class="cm-banner" id="cm-banner"></div>
+    <span id="cm-clock" style="font-variant-numeric:tabular-nums;">--:--:--</span>
+  </div>
+  <div class="cm-grid" id="cm-grid"></div>
+  <div class="cm-foot">
+    <span id="cm-vacant" style="color:#8fa3ad;"></span>
+    <span style="flex:1"></span>
+    <label>เตียง <select id="cm-bed"></select></label>
+    <button id="cm-desat">จำลอง SpO2 ตกจริง</button>
+    <button id="cm-artifact">จำลองสัญญาณรบกวน</button>
+    <button id="cm-full">เต็มจอ</button>
+    <button id="cm-close">ปิด (Esc)</button>
+  </div>
+</div>
 
 <script>
 /* ---------- shared state ---------- */
@@ -1544,6 +1624,377 @@ function initSqlTab(){
   loadSqlJs().then(runSqlQuery).catch(e => sqlSetStatus(e.message, true));
 }
 document.querySelector('.tab[data-tab="sql"]').addEventListener("click", initSqlTab);
+
+/* ================= MONITOR (อุปกรณ์จำลอง -> HL7 ORU^R01 -> Gateway -> ผังเตียง) ================= */
+const MON_LIMITS = {spo2Low:90, hrLow:50, hrHigh:120, rrLow:8, rrHigh:30};
+const monSim = {};      // bedId -> สถานะของอุปกรณ์จำลอง
+const monVitals = {};   // bedId -> ค่าที่ Gateway รับแล้ว {hr,spo2,rr,hist,alarm}
+const monLastMsg = {};  // bedId -> ข้อความ HL7 ล่าสุดที่อุปกรณ์ส่ง
+const monLogs = [];
+let monRunning = true, monInited = false, monMsgId = 0;
+
+function monEsc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function monPad(n){ return String(n).padStart(2,"0"); }
+function monStamp(d){ return d.getFullYear()+monPad(d.getMonth()+1)+monPad(d.getDate())+monPad(d.getHours())+monPad(d.getMinutes())+monPad(d.getSeconds()); }
+function monClock(){ const d = new Date(); return monPad(d.getHours())+":"+monPad(d.getMinutes())+":"+monPad(d.getSeconds()); }
+
+/* ---------- 1) อุปกรณ์จำลอง (Virtual Bedside Monitor) ---------- */
+function monBase(b){
+  // ค่าพื้นฐานสมมติตามการวินิจฉัย ใช้เพื่อการสาธิตเท่านั้น
+  const dx = (b.diagnosis || "").toLowerCase();
+  let hr = 78, spo2 = 97, rr = 16;
+  if(dx.includes("pneumonia")){ hr = 88; spo2 = 94; rr = 20; }
+  else if(dx.includes("sepsis")){ hr = 102; spo2 = 95; rr = 21; }
+  else if(dx.includes("post-surgery")){ hr = 84; spo2 = 96; rr = 17; }
+  else if(dx.includes("trauma")){ hr = 92; rr = 18; }
+  return {hr, spo2, rr};
+}
+function monEnsure(b){
+  if(!monSim[b.id]){
+    const base = monBase(b);
+    monSim[b.id] = {base, hr:base.hr, spo2:base.spo2, rr:base.rr, scn:null, t:0};
+  }
+  return monSim[b.id];
+}
+function monStep(b){
+  const s = monEnsure(b);
+  const rnd = a => (Math.random() - 0.5) * 2 * a;
+  let tHr = s.base.hr, tSp = s.base.spo2, tRr = s.base.rr, truth = "normal";
+  if(s.scn === "desat"){
+    s.t++;
+    const down = Math.min(1, s.t / 8);
+    const up = s.t > 20 ? Math.min(1, (s.t - 20) / 8) : 0;
+    const f = down * (1 - up);
+    tSp = s.base.spo2 - (s.base.spo2 - 86) * f;
+    tHr = s.base.hr + 22 * f;
+    tRr = s.base.rr + 8 * f;
+    truth = "desat";
+    if(s.t > 28){ s.scn = null; s.t = 0; }
+  }
+  s.spo2 += (tSp - s.spo2) * 0.5 + rnd(0.4);
+  s.hr   += (tHr - s.hr) * 0.4 + rnd(1.5);
+  s.rr   += (tRr - s.rr) * 0.4 + rnd(0.5);
+  const out = {hr:s.hr, spo2:s.spo2, rr:s.rr};
+  if(s.scn === "artifact"){
+    s.t++;
+    out.spo2 = 72 + rnd(3);          // หัววัดหลุด/ขยับ: SpO2 ตกชั่วคราว
+    out.hr = s.hr + rnd(28);         // ชีพจรที่อ่านได้แกว่งผิดปกติ
+    truth = "artifact";
+    if(s.t > 4){ s.scn = null; s.t = 0; }
+  }
+  const clamp = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
+  return {vals:{hr:clamp(out.hr,30,200), spo2:clamp(out.spo2,60,100), rr:clamp(out.rr,6,45)}, truth};
+}
+
+/* ---------- 2) สร้างข้อความ HL7 ORU^R01 (แบบย่อ) ---------- */
+function monBuildHL7(b, v){
+  monMsgId++;
+  const now = monStamp(new Date());
+  const parts = (b.patient || "").split(" ");
+  const given = parts.length > 1 ? parts[0] : "";
+  const family = parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
+  const sex = b.gender === "F" ? "F" : "M";
+  const obx = (i, code, name, val, unit) => "OBX|"+i+"|NM|"+code+"^"+name+"^LN||"+val+"|"+unit+"|||||F";
+  return [
+    "MSH|^~\\&|VMON|38ICU|ICCA|HOSP|"+now+"||ORU^R01|MSG"+String(monMsgId).padStart(5,"0")+"|P|2.3",
+    "PID|1||"+b.hn+"^^^HOSP^MR||"+family+"^"+given+"|||"+sex,
+    "PV1|1|I|38ICU^^"+b.id,
+    "OBR|1|||MONITOR^Bedside monitor vital signs|||"+now,
+    obx(1, "8867-4", "Heart rate", v.hr, "/min"),
+    obx(2, "59408-5", "SpO2 by pulse oximetry", v.spo2, "%"),
+    obx(3, "9279-1", "Respiratory rate", v.rr, "/min")
+  ].join("\r");
+}
+
+/* ---------- 3) Gateway: อ่านข้อความ HL7 แล้วนำค่าเข้าระบบ ---------- */
+function monParseHL7(text){
+  const segs = text.split(/\r\n|\r|\n/).map(s => s.trim()).filter(Boolean);
+  if(!segs.length || !segs[0].startsWith("MSH|")) throw new Error("ไม่พบ segment MSH ที่บรรทัดแรก");
+  const msh = segs[0].split("|");
+  if(!(msh[8] || "").startsWith("ORU^R01")) throw new Error("ไม่ใช่ข้อความ ORU^R01 (MSH-9)");
+  let hn = null, bed = null;
+  const obs = {};
+  segs.forEach(s => {
+    const f = s.split("|");
+    if(f[0] === "PID") hn = (f[3] || "").split("^")[0];
+    else if(f[0] === "PV1") bed = (f[3] || "").split("^")[2];
+    else if(f[0] === "OBX"){
+      const code = (f[3] || "").split("^")[0];
+      const val = parseFloat(f[5]);
+      if(!isNaN(val)) obs[code] = val;
+    }
+  });
+  if(!hn) throw new Error("ไม่พบ HN ใน PID-3");
+  if(!bed) throw new Error("ไม่พบเตียงใน PV1-3");
+  const out = {hn, bed, hr:obs["8867-4"], spo2:obs["59408-5"], rr:obs["9279-1"]};
+  if(out.hr == null || out.spo2 == null || out.rr == null) throw new Error("ขาดค่า OBX (ต้องมี HR, SpO2, RR)");
+  return out;
+}
+function monLog(bedId, text, kind){
+  monLogs.unshift({t:monClock(), bedId, text, kind});
+  if(monLogs.length > 30) monLogs.pop();
+}
+function monApply(msg, truth){
+  const b = beds.find(x => x.id === msg.bed);
+  if(!b || b.status !== "occupied") throw new Error("เตียง "+msg.bed+" ไม่มีผู้ป่วย");
+  if(b.hn !== msg.hn) throw new Error("HN ไม่ตรงกับผู้ป่วยบนเตียง ("+msg.hn+" ≠ "+b.hn+")");
+  const v = monVitals[b.id] || (monVitals[b.id] = {hist:[], alarm:"", alarmKey:""});
+  v.hr = msg.hr; v.spo2 = msg.spo2; v.rr = msg.rr;
+  v.hist.push(msg.spo2);
+  if(v.hist.length > 60) v.hist.shift();
+  const why = [], kinds = [];
+  const add = (k, text) => { kinds.push(k); why.push(text); };
+  if(msg.spo2 < MON_LIMITS.spo2Low) add("spo2", "SpO2 ต่ำ ("+msg.spo2+"%)");
+  if(msg.hr < MON_LIMITS.hrLow) add("hrlow", "HR ต่ำ ("+msg.hr+")");
+  if(msg.hr > MON_LIMITS.hrHigh) add("hrhigh", "HR สูง ("+msg.hr+")");
+  if(msg.rr < MON_LIMITS.rrLow) add("rrlow", "RR ต่ำ ("+msg.rr+")");
+  if(msg.rr > MON_LIMITS.rrHigh) add("rrhigh", "RR สูง ("+msg.rr+")");
+  const key = kinds.join(",");           // เทียบชนิดการเตือน ไม่เทียบค่าตัวเลข เพื่อไม่ให้บันทึกซ้ำทุกวินาที
+  if(key !== v.alarmKey){
+    if(key){
+      const tag = truth === "artifact" ? " · สาเหตุในการจำลอง: สัญญาณรบกวน (เตือนหลอก)" : truth === "desat" ? " · สาเหตุในการจำลอง: SpO2 ตกจริง" : "";
+      monLog(b.id, "เตือน: "+why.join(", ")+tag, "alarm");
+    } else {
+      monLog(b.id, "กลับสู่ปกติ", "ok");
+    }
+    v.alarmKey = key;
+  }
+  v.alarm = why.join(", ");
+}
+
+/* ---------- 4) แสดงผล ---------- */
+function monSpark(hist){
+  if(hist.length < 2) return "";
+  const w = 200, h = 36, n = 60;
+  const pts = hist.map((val, i) => {
+    const x = (i + (n - hist.length)) * (w / (n - 1));
+    const y = Math.max(0, Math.min(h, (100 - val) / 30 * h));
+    return x.toFixed(1)+","+y.toFixed(1);
+  }).join(" ");
+  return '<svg viewBox="0 0 '+w+' '+h+'" width="100%" height="36" preserveAspectRatio="none" aria-label="แนวโน้ม SpO2 60 วินาทีล่าสุด"><polyline points="'+pts+'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+}
+function monRender(){
+  const grid = document.getElementById("mon-grid");
+  grid.innerHTML = beds.map(b => {
+    if(b.status !== "occupied"){
+      return '<div class="card" style="opacity:.55;padding:14px;"><b>'+monEsc(b.id)+'</b><div class="sub" style="margin:6px 0 0;">ว่าง — ไม่มีผู้ป่วย</div></div>';
+    }
+    const v = monVitals[b.id];
+    const alarm = v && v.alarm;
+    const bg = alarm ? "var(--coral-100)" : "var(--card)";
+    const bd = alarm ? "var(--coral)" : "var(--line)";
+    const col = alarm ? "var(--coral)" : "var(--teal)";
+    const num = (label, val, unit) => '<div><div style="font-size:10.5px;font-weight:700;color:var(--ink-soft);">'+label+'</div><div style="font-size:24px;font-weight:700;line-height:1.1;">'+(val == null ? "--" : val)+'<span style="font-size:11px;font-weight:400;color:var(--ink-soft);"> '+unit+'</span></div></div>';
+    return '<div class="card" style="padding:14px;background:'+bg+';border-color:'+bd+';">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;"><b>'+monEsc(b.id)+'</b><span style="font-size:11px;color:var(--ink-soft);">'+monEsc(b.hn)+'</span></div>'
+      + '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:8px;">'+monEsc(b.patient)+'</div>'
+      + '<div style="display:flex;gap:16px;">'+num("HR", v && v.hr, "/min")+num("SpO2", v && v.spo2, "%")+num("RR", v && v.rr, "/min")+'</div>'
+      + '<div style="color:'+col+';margin-top:8px;">'+(v ? monSpark(v.hist) : "")+'</div>'
+      + '<div style="font-size:12px;margin-top:6px;min-height:16px;color:'+(alarm ? "var(--coral)" : "var(--ink-soft)")+';">'+(alarm ? "⚠ "+monEsc(alarm) : (v ? "ปกติ" : "รอข้อมูล...")) + '</div>'
+      + '</div>';
+  }).join("");
+  document.getElementById("mon-log").innerHTML = monLogs.length
+    ? monLogs.map(l => '<div style="padding:4px 0;border-bottom:1px solid var(--line);color:'+(l.kind === "alarm" || l.kind === "err" ? "var(--coral)" : "var(--ink-soft)")+';">'+l.t+' · '+monEsc(l.bedId)+' · '+monEsc(l.text)+'</div>').join("")
+    : '<div style="color:var(--ink-soft);">ยังไม่มีการแจ้งเตือน</div>';
+  // รายการเตียงใน dropdown + ข้อความ HL7 ล่าสุด
+  const sel = document.getElementById("mon-bed");
+  const occ = beds.filter(b => b.status === "occupied").map(b => b.id);
+  if(sel.dataset.ids !== occ.join(",")){
+    const cur = sel.value;
+    sel.innerHTML = occ.map(id => '<option value="'+monEsc(id)+'">'+monEsc(id)+'</option>').join("");
+    if(occ.includes(cur)) sel.value = cur;
+    sel.dataset.ids = occ.join(",");
+  }
+  const ta = document.getElementById("mon-hl7");
+  if(document.activeElement !== ta){
+    const m = monLastMsg[sel.value];
+    ta.value = m ? m.replace(/\r/g, "\n") : "";
+  }
+}
+function monTick(){
+  if(!centralOpen && document.getElementById("panel-monitor").classList.contains("hidden")) return;
+  if(monRunning){
+    beds.forEach(b => {
+      if(b.status === "occupied"){
+        const r = monStep(b);
+        const text = monBuildHL7(b, r.vals);
+        monLastMsg[b.id] = text;
+        try { monApply(monParseHL7(text), r.truth); }
+        catch(e){ monLog(b.id, "Gateway ปฏิเสธข้อความ: "+e.message, "err"); }
+      } else {
+        delete monSim[b.id]; delete monVitals[b.id]; delete monLastMsg[b.id];
+      }
+    });
+  }
+  monRender();
+  if(centralOpen) cmUpdate();
+}
+function monInject(kind, forcedId){
+  const id = forcedId || document.getElementById("mon-bed").value;
+  const b = beds.find(x => x.id === id && x.status === "occupied");
+  if(!b) return;
+  const s = monEnsure(b);
+  s.scn = kind; s.t = 0;
+  monLog(id, kind === "desat" ? "จำลอง: SpO2 ตกจริง" : "จำลอง: หัววัดหลุด (สัญญาณรบกวน)", "ok");
+  monRender();
+}
+function monInit(){
+  if(monInited) return;
+  monInited = true;
+  document.getElementById("mon-toggle").onclick = () => {
+    monRunning = !monRunning;
+    document.getElementById("mon-toggle").textContent = monRunning ? "⏸ หยุดสตรีม" : "▶ เริ่มสตรีม";
+  };
+  document.getElementById("mon-desat").onclick = () => monInject("desat");
+  document.getElementById("mon-artifact").onclick = () => monInject("artifact");
+  document.getElementById("mon-bed").onchange = () => { document.getElementById("mon-hl7").blur(); monRender(); };
+  document.getElementById("mon-send").onclick = () => {
+    const st = document.getElementById("mon-send-status");
+    try {
+      const msg = monParseHL7(document.getElementById("mon-hl7").value);
+      monApply(msg, null);
+      st.textContent = "Gateway รับข้อความแล้ว (ACK AA) · "+msg.bed+" HR "+msg.hr+" SpO2 "+msg.spo2+" RR "+msg.rr;
+      st.style.color = "var(--teal)";
+      document.getElementById("mon-hl7").blur();
+      monRender();
+    } catch(e){
+      st.textContent = "ปฏิเสธ (ACK AE): "+e.message;
+      st.style.color = "var(--coral)";
+      monLog(document.getElementById("mon-bed").value, "Gateway ปฏิเสธข้อความที่ส่งเอง: "+e.message, "err");
+      monRender();
+    }
+  };
+  setInterval(monTick, 1000);
+  monTick();
+}
+document.querySelector('.tab[data-tab="monitor"]').addEventListener("click", monInit);
+
+/* ================= CENTRAL MONITOR (จอเต็มเหมือนเครื่องข้างเตียง/ส่วนกลาง) ================= */
+let centralOpen = false, cmRaf = null, cmLast = 0, cmRows = {};
+const CM_SPEED = 110;  // พิกเซล CSS ต่อวินาที (ความเร็วการกวาดคลื่น)
+function cmGauss(p, c, w, a){ const d = (p - c) / w; return a * Math.exp(-d * d); }
+function cmEcg(p){
+  return cmGauss(p,0.12,0.030,0.12) + cmGauss(p,0.255,0.009,-0.12) + cmGauss(p,0.28,0.011,1.0)
+       + cmGauss(p,0.305,0.011,-0.25) + cmGauss(p,0.50,0.055,0.30);
+}
+function cmPleth(p){
+  const q = (p + 0.82) % 1;
+  return cmGauss(q,0.22,0.11,1.0) + cmGauss(q,0.52,0.09,0.28);
+}
+function cmBuild(){
+  const grid = document.getElementById("cm-grid");
+  const occ = beds.filter(b => b.status === "occupied");
+  grid.dataset.ids = occ.map(b => b.id).join(",");
+  grid.style.gridTemplateColumns = occ.length > 1 ? "repeat(2,minmax(0,1fr))" : "1fr";
+  grid.innerHTML = occ.map(b =>
+    '<div class="cm-card" data-bed="'+monEsc(b.id)+'">'
+    + '<div class="cm-left"><div class="cm-head"><b>'+monEsc(b.id)+'</b><span>'+monEsc(b.patient)+' · '+monEsc(b.hn)+'</span><span class="cm-alm" style="margin-left:auto;"></span></div>'
+    + '<div class="cm-wave" style="flex:1.2"><span class="cm-lead" style="color:#3ddc84;">ECG II</span><canvas class="cm-ecg"></canvas></div>'
+    + '<div class="cm-wave"><span class="cm-lead" style="color:#3ec6e0;">PLETH</span><canvas class="cm-pleth"></canvas></div></div>'
+    + '<div class="cm-num">'
+    + '<div><div class="l" style="color:#3ddc84;">HR</div><div class="n cm-hr" style="color:#3ddc84;">--<span class="u">/min</span></div></div>'
+    + '<div><div class="l" style="color:#3ec6e0;">SpO2</div><div class="n cm-sp" style="color:#3ec6e0;">--<span class="u">%</span></div></div>'
+    + '<div><div class="l" style="color:#f2d03b;">RR</div><div class="n cm-rr" style="color:#f2d03b;">--<span class="u">/min</span></div></div>'
+    + '</div></div>').join("");
+  cmRows = {};
+  const dpr = window.devicePixelRatio || 1;
+  occ.forEach(b => {
+    const el = grid.querySelector('[data-bed="'+b.id+'"]');
+    const e = el.querySelector(".cm-ecg"), p = el.querySelector(".cm-pleth");
+    [e, p].forEach(c => { c.width = Math.max(10, Math.round(c.clientWidth * dpr)); c.height = Math.max(10, Math.round(c.clientHeight * dpr)); });
+    cmRows[b.id] = {el, e, p, ce:e.getContext("2d"), cp:p.getContext("2d"), W:e.width, H:e.height, Hp:p.height, dpr, xi:0, acc:0, ph:Math.random(), ly:null, lp:null};
+  });
+  document.getElementById("cm-vacant").textContent = beds.filter(b => b.status !== "occupied").length
+    ? "ไม่มีผู้ป่วย: " + beds.filter(b => b.status !== "occupied").map(b => b.id).join(", ") : "";
+  const sel = document.getElementById("cm-bed"), cur = sel.value;
+  sel.innerHTML = occ.map(b => '<option value="'+monEsc(b.id)+'">'+monEsc(b.id)+'</option>').join("");
+  if(occ.some(b => b.id === cur)) sel.value = cur;
+}
+function cmUpdate(){
+  const grid = document.getElementById("cm-grid");
+  const ids = beds.filter(b => b.status === "occupied").map(b => b.id).join(",");
+  if(grid.dataset.ids !== ids) cmBuild();
+  const alarmed = [];
+  Object.keys(cmRows).forEach(id => {
+    const r = cmRows[id], v = monVitals[id];
+    const set = (cls, val, unit) => { r.el.querySelector(cls).innerHTML = (val == null ? "--" : val) + '<span class="u">'+unit+'</span>'; };
+    set(".cm-hr", v && v.hr, "/min"); set(".cm-sp", v && v.spo2, "%"); set(".cm-rr", v && v.rr, "/min");
+    const alarm = v && v.alarm;
+    r.el.classList.toggle("alarm", !!alarm);
+    r.el.querySelector(".cm-alm").textContent = alarm ? "⚠ " + alarm : "";
+    if(alarm) alarmed.push(id);
+  });
+  const bn = document.getElementById("cm-banner");
+  bn.textContent = alarmed.length ? "⚠ ALARM: " + alarmed.join(", ") : "";
+  bn.style.color = "#ff6a5f";
+  document.getElementById("cm-clock").textContent = monClock();
+}
+function cmFrame(ts){
+  if(!centralOpen) return;
+  const dt = Math.min(0.1, Math.max(0.001, (ts - cmLast) / 1000 || 0.016));
+  cmLast = ts;
+  Object.keys(cmRows).forEach(id => {
+    const r = cmRows[id], v = monVitals[id], s = monSim[id];
+    const hrps = ((v && v.hr) || 75) / 60;
+    const art = !!(s && s.scn === "artifact");
+    const px = CM_SPEED * r.dpr;
+    r.acc += px * dt;
+    const steps = Math.floor(r.acc); r.acc -= steps;
+    for(let i = 0; i < steps; i++){
+      r.ph += hrps / px;
+      if(r.ph >= 1) r.ph -= 1;
+      if(r.xi >= r.W){ r.xi = 0; r.ly = null; r.lp = null; }
+      const n = art ? (Math.random() - 0.5) : 0;
+      const ve = cmEcg(r.ph) + (art ? n * 0.9 : (Math.random() - 0.5) * 0.015);
+      const vp = art ? 0.25 + n * 0.5 : cmPleth(r.ph);
+      const ye = r.H * 0.68 - ve * r.H * 0.52;
+      const yp = r.Hp * 0.88 - vp * r.Hp * 0.72;
+      const gap = Math.ceil(16 * r.dpr);
+      r.ce.clearRect(r.xi, 0, gap, r.H);
+      r.cp.clearRect(r.xi, 0, gap, r.Hp);
+      r.ce.strokeStyle = "#3ddc84"; r.ce.lineWidth = 2 * r.dpr; r.ce.lineJoin = "round";
+      r.cp.strokeStyle = "#3ec6e0"; r.cp.lineWidth = 2 * r.dpr; r.cp.lineJoin = "round";
+      if(r.ly !== null){
+        r.ce.beginPath(); r.ce.moveTo(r.xi - 1, r.ly); r.ce.lineTo(r.xi, ye); r.ce.stroke();
+        r.cp.beginPath(); r.cp.moveTo(r.xi - 1, r.lp); r.cp.lineTo(r.xi, yp); r.cp.stroke();
+      }
+      r.ly = ye; r.lp = yp; r.xi++;
+    }
+  });
+  cmRaf = requestAnimationFrame(cmFrame);
+}
+function openCentral(fullscreen){
+  monInit();
+  const c = document.getElementById("central");
+  c.style.display = "flex";
+  centralOpen = true;
+  cmBuild();
+  cmUpdate();
+  cmLast = performance.now();
+  cancelAnimationFrame(cmRaf);
+  cmRaf = requestAnimationFrame(cmFrame);
+  if(fullscreen && c.requestFullscreen){ try { c.requestFullscreen().catch(() => {}); } catch(e){} }
+  try { history.replaceState(null, "", "#central"); } catch(e){}
+}
+function closeCentral(){
+  centralOpen = false;
+  cancelAnimationFrame(cmRaf);
+  document.getElementById("central").style.display = "none";
+  if(document.fullscreenElement && document.exitFullscreen){ try { document.exitFullscreen(); } catch(e){} }
+  try { history.replaceState(null, "", location.pathname + location.search); } catch(e){}
+}
+document.getElementById("mon-open-central").onclick = () => openCentral(true);
+document.getElementById("cm-close").onclick = closeCentral;
+document.getElementById("cm-full").onclick = () => {
+  const c = document.getElementById("central");
+  if(document.fullscreenElement){ document.exitFullscreen(); } else if(c.requestFullscreen){ c.requestFullscreen().catch(() => {}); }
+};
+document.getElementById("cm-desat").onclick = () => monInject("desat", document.getElementById("cm-bed").value);
+document.getElementById("cm-artifact").onclick = () => monInject("artifact", document.getElementById("cm-bed").value);
+document.addEventListener("keydown", e => { if(e.key === "Escape" && centralOpen && !document.fullscreenElement) closeCentral(); });
+window.addEventListener("resize", () => { if(centralOpen){ cmBuild(); cmUpdate(); } });
+document.addEventListener("fullscreenchange", () => { if(centralOpen) setTimeout(() => { cmBuild(); cmUpdate(); }, 150); });
+if(location.hash === "#central") openCentral(false);
 
 renderAll();
 subscribeStats();
